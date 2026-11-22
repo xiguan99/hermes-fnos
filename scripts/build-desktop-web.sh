@@ -9,7 +9,7 @@ SRC="$TREE/desktop-src"
 DIST="$SRC/apps/desktop/dist"
 WEB="$TREE/app/desktop-web"          # 自维护 web 层（web-shim.js、补丁脚本）
 OUT="$TREE/fnpack/app/desktop-app"
-export PATH=/var/apps/nodejs_v24/target/bin:$PATH
+export PATH="${HERMES_NODE26:-/vol1/1000/work/deepseek/fnos-apps/tools/node-26.12.1/bin}:$PATH"
 
 if [ "${1:-}" != "--skip-build" ]; then
   echo "── 构建上游 renderer ──"
