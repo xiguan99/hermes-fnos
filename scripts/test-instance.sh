@@ -49,11 +49,22 @@ setup() {
     --base-version "$(cat "$APP/VERSION")" --display-version "$(cat "$APP/VERSION")" --distance 0 \
     --source build --distribution desktop-app --update-mechanism app-installer >/dev/null 2>&1 || true
 
-  # editable 路径重写到测试 APPDEST
-  for f in "$DATA"/venv/lib/python*/site-packages/__editable___hermes_agent_*_finder.py; do
-    [ -f "$f" ] && sed -i "s|/vol3/@appcenter/hermes-agent/hermes-src|$APP/hermes-src|g; s|/vol1/@appcenter/hermes-agent/hermes-src|$APP/hermes-src|g" "$f"
-  done
-  sed -i "s|/vol3/@apphome/hermes-agent/data/venv|$DATA/venv|g; s|/vol1/@apphome/hermes-agent/data/venv|$DATA/venv|g" "$DATA/venv/bin/hermes" 2>/dev/null || true
+  # 装机期同款路径改写：走真实安装链的 venv_fixup.py（cmd/install_callback 调的就是它），
+  # 不再手工 sed——手工 sed 与装机行为不一致，会漏掉 sitecustomize / 基座自洽这类问题。
+  BASE_PY="$DATA/venv/.base/bin/python3.14"
+  [ -x "$BASE_PY" ] || BASE_PY="$DATA/venv/bin/python3"
+  tar xzOf "$TREE/fnpack/venv-bundle.tar.gz" venv_fixup.py > "$ROOT/venv_fixup.py"
+  "$BASE_PY" "$ROOT/venv_fixup.py" --venv "$DATA/venv" --src "$APP/hermes-src" \
+    || { echo "✗ venv_fixup 失败"; exit 1; }
+
+  # 包自洽核对（0.23.3.2 修复项）：基座是包内真身而非指向构建机的符号链接 + 预导入件就位
+  [ -L "$DATA/venv/.base" ] && { echo "✗ venv/.base 又变成符号链接（包不自洽）"; exit 1; }
+  [ -x "$DATA/venv/.base/bin/python3.14" ] || { echo "✗ venv/.base/bin/python3.14 缺失"; exit 1; }
+  SC="$(ls "$DATA"/venv/lib/python*/site-packages/sitecustomize.py 2>/dev/null | head -1)"
+  [ -n "$SC" ] || { echo "✗ sitecustomize.py 未就位（解释器启动期不会预导入 aiohttp）"; exit 1; }
+  echo "-- 包自洽 OK：.base 真身 + sitecustomize（$SC）"
+  "$DATA/venv/bin/python3" -c "import aiohttp, gateway.platforms.api_server as a; print('-- api_server AIOHTTP_AVAILABLE =', a.AIOHTTP_AVAILABLE, 'DEFAULT_PORT =', a.DEFAULT_PORT)" \
+    || { echo "✗ gateway.platforms.api_server 导入失败"; exit 1; }
 
   # uv 软链
   mkdir -p "$DATA/bin"

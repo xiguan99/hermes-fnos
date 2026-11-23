@@ -3068,6 +3068,38 @@ function isPortListening(port) {
   return false;
 }
 
+// 网关 api_server（GATEWAY_PORT）不可用时给出自解释原因，别让面板只剩一个红色的 healthy:false。
+// 已知成因：上游 gateway/platforms/api_server.py 在模块导入期用 try/except 定格 aiohttp 可用性，
+// 那次导入失败 → 适配器不注册 → 网关进程正常跑着但端口永不监听（日志 API Server: aiohttp not installed）。
+const GW_API_SIGNATURES = [
+  { re: /API Server: aiohttp not installed/, hint: "网关启动时 aiohttp 导入失败，api_server 适配器未注册（venv 缺 aiohttp，或解释器启动期未预导入）" },
+  { re: /No adapter available for api_server/, hint: "api_server 平台没有可用适配器，网关端口不会监听" },
+];
+function gatewayApiDiagnostics(portAlive) {
+  if (portAlive) return { listening: true, note: "" };
+  const out = { listening: false, note: "" };
+  try {
+    const p = `${DATA_DIR}/logs/gateway.log`;
+    const size = statSync(p).size;
+    const fd = openSync(p, "r");
+    let tail = "";
+    try {
+      const readLen = Math.min(size, 262144);
+      const buf = Buffer.alloc(readLen);
+      readSync(fd, buf, 0, readLen, size - readLen);
+      tail = buf.toString("utf8");
+    } finally { closeSync(fd); }
+    for (const s of GW_API_SIGNATURES) {
+      const lines = tail.split("\n").filter(l => s.re.test(l));
+      if (lines.length) {
+        out.note = s.hint + "（日志尾部命中 " + lines.length + " 次，最近一条：" + lines[lines.length - 1].trim().slice(0, 200) + "）";
+        break;
+      }
+    }
+  } catch {}
+  return out;
+}
+
 function findPidByCmd(pattern, binPath) {
   try {
     const dirs = readdirSync("/proc").filter(d => /^\d+$/.test(d));
@@ -3300,7 +3332,7 @@ function getHermesTotalMemoryKB() {
   return total;
 }
 
-let prevState = { gwRun: false, gwHealth: false, dbRun: false, dbHealth: false };
+let prevState = { gwRun: false, gwHealth: false, gwApiNote: "", dbRun: false, dbHealth: false };
 const spawnTimes = new Map();
 const GRACE_PERIOD_MS = 20000;
 
@@ -3677,6 +3709,13 @@ async function getStatus() {
     } catch {}
   }
 
+  // api_server 诊断：端口没监听时去网关日志找已知签名，把「为什么网关活着但端口不起」摊开给用户
+  // （长期跑过的情形：网关 running:true / healthy:false，用户只看到「不健康」看不到原因）
+  const gwApi = gatewayApiDiagnostics(gwPortAlive);
+  const gwApiNote = (!gwPortAlive && gwApi.note) ? gwApi.note : "";
+  if (gwApiNote && !prevState.gwApiNote) log(`Gateway api_server 不可用：${gwApiNote}`);
+  if (!gwApiNote && prevState.gwApiNote) log("Gateway api_server 已恢复监听");
+
   if (prevState.gwRun && !gwRunning) {
     log("Gateway stopped");
     recordGatewayDeath();
@@ -3690,7 +3729,7 @@ async function getStatus() {
   if (dbRunning && prevState.dbHealth && !dbHealthy) log("Dashboard port unresponsive (pid=" + dp + ")");
   if (dbRunning && !prevState.dbHealth && dbHealthy) log("Dashboard is healthy (pid=" + dp + ")");
 
-  prevState = { gwRun: gwRunning, gwHealth: gwHealthy, dbRun: dbRunning, dbHealth: dbHealthy };
+  prevState = { gwRun: gwRunning, gwHealth: gwHealthy, gwApiNote, dbRun: dbRunning, dbHealth: dbHealthy };
 
   let lastLog = "";
   try {
@@ -3706,7 +3745,7 @@ async function getStatus() {
   } catch {}
 
   return {
-    gateway:   { running: gwRunning, healthy: gwHealthy, pid: gp, port: GATEWAY_PORT, crash_loop: gatewayCrashLoop, version: HERMES_VERSION },
+    gateway:   { running: gwRunning, healthy: gwHealthy, pid: gp, port: GATEWAY_PORT, crash_loop: gatewayCrashLoop, version: HERMES_VERSION, api_server: gwApi },
     dashboard: { running: dbRunning, healthy: dbHealthy, pid: dp, port: DASHBOARD_PORT },
     lastLog,
   };

@@ -39,6 +39,58 @@ def _runtime_bin(base: Path) -> Path:
     return Path(cands[-1])
 
 
+SC_MARKER = "fnOS 打包件：解释器启动期预导入 aiohttp"
+
+SC_CONTENT = '''"""%s
+
+网关的 gateway/platforms/api_server.py 在模块导入时用
+    try: from aiohttp import web
+    except ImportError: AIOHTTP_AVAILABLE = False
+把可用性定格在整个进程周期上：那次导入一旦失败，api_server 适配器就不注册，
+API_SERVER_PORT 永不监听（面板表现为 gateway running:true / healthy:false，
+日志 WARNING gateway.run: API Server: aiohttp not installed）。
+
+在 site 阶段先导入一次，让后续所有导入直接命中 sys.modules，消除该竞态。
+不需要时设 HERMES_NO_AIOHTTP_PREIMPORT=1 关闭；本文件不打印任何东西。
+"""
+import os as _os
+
+if _os.environ.get("HERMES_NO_AIOHTTP_PREIMPORT") != "1":
+    try:
+        import aiohttp as _  # noqa: F401
+        del _
+    except Exception:
+        pass
+''' % SC_MARKER
+
+
+def write_sitecustomize(venv: Path) -> str:
+    """确保 site-packages/sitecustomize.py 就位（预导入 aiohttp 的修复）。
+
+    返回 'created' / 'updated' / 'kept'。构建链已随包发一份，这里兜底：
+    旧包升级上来、或包内那份被清理时，装机后照样补上。
+    """
+    sp = None
+    for cand in (venv / "lib").glob("python*/site-packages"):
+        sp = cand
+        break
+    if sp is None:
+        print("fixup: 找不到 site-packages，跳过 sitecustomize")
+        return "skipped"
+    p = sp / "sitecustomize.py"
+    if p.is_file():
+        try:
+            if SC_MARKER in p.read_text(encoding="utf-8", errors="replace"):
+                return "kept"
+        except OSError:
+            pass
+        action = "updated"
+    else:
+        action = "created"
+    p.write_text(SC_CONTENT, encoding="utf-8")
+    return action
+
+
 def fix_pyvenv_cfg(venv: Path, base: Path, pybin: Path) -> None:
     cfg = venv / "pyvenv.cfg"
     want = {
@@ -160,6 +212,13 @@ def main() -> int:
     venv = Path(args.venv).resolve()
     src = str(Path(args.src).resolve())
     base = venv / ".base"
+    if base.is_symlink():
+        # 旧包缺陷：bundle 里 .base 是指向构建机 /tmp 的符号链接（cp -a 拷了链接本身）。
+        # 基座不在包内，装机端无法修复，必须用自带运行时的新包出包。
+        raise SystemExit(
+            f"fixup: 运行时基座是指向包外的符号链接：{base} -> {os.readlink(base)}；"
+            f"包不自洽，请用 venv-bundle 自带 .base 真身的新版重出"
+        )
     if not base.is_dir():
         raise SystemExit(f"fixup: 运行时目录缺失：{base}")
 
@@ -173,11 +232,18 @@ def main() -> int:
     rewrite_bin(venv, old_venv)
     rewrite_site_packages(venv, old_venv, old_src, src)
     leftover = rewrite_leftover_venv_paths(venv, old_venv)
+    sc = write_sitecustomize(venv)
 
-    # 校验
+    # 校验：跑本次故障的判据本体（api_server 的 aiohttp 探针），不能只查 rich/openai/httpx
     py = venv / "bin" / "python3"
-    probe = os.spawnv(os.P_WAIT, str(py), [str(py), "-c", "import rich, openai, httpx; print('fixup ok')"])
-    print(f"fixup: runtime={pybin.name} leftover_rewritten={leftover} probe_rc={probe}")
+    probe_src = (
+        "import rich, openai, httpx, aiohttp; "
+        "import gateway.platforms.api_server as a; "
+        "assert a.AIOHTTP_AVAILABLE, 'AIOHTTP_AVAILABLE=False：api_server 适配器不会注册，网关端口不会监听'; "
+        "print('fixup ok aiohttp=' + aiohttp.__version__ + ' AIOHTTP_AVAILABLE=True')"
+    )
+    probe = os.spawnv(os.P_WAIT, str(py), [str(py), "-c", probe_src])
+    print(f"fixup: runtime={pybin.name} leftover_rewritten={leftover} sitecustomize={sc} probe_rc={probe}")
     return 0 if probe == 0 else 1
 
 
