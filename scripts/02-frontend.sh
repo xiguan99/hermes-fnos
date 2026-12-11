@@ -3,8 +3,8 @@
 #   A) 上游根 pnpm 安装 + web 构建 → 灌 fnpack/app/hermes-src/hermes_cli/web_dist
 #   B) desktop-src 构建 + 补自维护件 + 注入 web-shim → fnpack/app/desktop-app
 set -euo pipefail
-BASE=/vol1/1000/work/deepseek/fnos-apps/hermes-0.23.3
-UP="$BASE/upstream-build/hermes-agent-0.23.3"
+BASE=/vol1/1000/work/deepseek/fnos-apps/hermes
+UP="$BASE/upstream-build/hermes-agent-1.0.2"
 TREE="$BASE/tree"
 NODE26=/vol1/1000/work/deepseek/fnos-apps/tools/node-26.12.1
 STAGE="$BASE/vy/pnpm-staging"

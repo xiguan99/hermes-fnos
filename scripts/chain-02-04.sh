@@ -2,7 +2,7 @@
 # hermes v0.23.3 后端链：desktop 前置 → 前端 → venv → 出包
 # 注意：本脚本绝不能出现 pkill -f "02-frontend.sh" 之类宽匹配——链壳自身命令行含该串，会自杀。
 set -uo pipefail
-cd /vol1/1000/work/deepseek/fnos-apps/hermes-0.23.3
+cd /vol1/1000/work/deepseek/fnos-apps/hermes
 VY=vy
 
 # 前置：树内安装 desktop 的 workspace 依赖（staging 软链法只装根 devDeps，会被 assert-root-install 拒）

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # hermes 上游同步 03：venv 包（包内自带 CPython 3.14 + 全量依赖）
 set -euo pipefail
-BASE=/vol1/1000/work/deepseek/fnos-apps/hermes-0.23.3
+BASE=/vol1/1000/work/deepseek/fnos-apps/hermes
 TREE="$BASE/tree"
 export UV="${HERMES_UV:-/vol1/1000/work/deepseek/fnos-apps/tools/uv-0.13.5/uv}"
 export UV_INDEX_URL=https://pypi.tuna.tsinghua.edu.cn/simple
@@ -19,8 +19,8 @@ export PYRT_DIR="${PYRT_DIR:-$BASE/pyrt}"
 if [ -L "$PYRT_DIR" ]; then rm -f "$PYRT_DIR"; fi
 rm -rf "$PYRT_DIR"
 mkdir -p "$PYRT_DIR"
-cp -al /vol1/1000/work/deepseek/fnos-apps/hermes-0.23.1/pyrt/. "$PYRT_DIR/" 2>/dev/null \
-  || cp -a /vol1/1000/work/deepseek/fnos-apps/hermes-0.23.1/pyrt/. "$PYRT_DIR/"
+cp -al /vol1/1000/work/deepseek/fnos-apps/hermes/pyrt-cache/. "$PYRT_DIR/" 2>/dev/null \
+  || cp -a /vol1/1000/work/deepseek/fnos-apps/hermes/pyrt-cache/. "$PYRT_DIR/"
 [ -L "$PYRT_DIR/cpython-3.14-linux-x86_64-gnu" ] || echo "提示：$PYRT_DIR 的 3.14 链接不是符号链接，uv 可能报 Is a directory"
 cd "$TREE"
 bash "scripts/build-venv-bundle.sh"

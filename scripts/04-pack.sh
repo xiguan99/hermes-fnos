@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # hermes 上游同步 04：写 install-stamp + 出 fpk（agent；面板另走面板链）
 set -euo pipefail
-BASE=/vol1/1000/work/deepseek/fnos-apps/hermes-0.23.3
+BASE=/vol1/1000/work/deepseek/fnos-apps/hermes
 TREE="$BASE/tree"
 REPO="$BASE/pub/repo"
 VER=$(tr -d '[:space:]' < "$TREE/fnpack/app/VERSION")
