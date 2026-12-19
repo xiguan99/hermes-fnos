@@ -396,7 +396,15 @@
     getProfileRoutes: function () { return Promise.resolve({}); },
     revalidateConnection: function () { return Promise.resolve(mkConnection()); },
     touchBackend: function () { return Promise.resolve({ ok: true }); },
-    getAgentRoster: function () { return Promise.resolve([]); },
+    getAgentRoster: function () {
+      // Hermes 1.0.x 期望 DesktopAgentRoster 对象（sources/agents 数组），旧 shim 返回 [] 会让
+      // $fleetRoster 被设成数组，订阅者读 .sources 直接 TypeError。
+      return Promise.resolve({
+        primaryConnectionId: "local",
+        sources: [{ connectionId: "local", label: "This device", kind: "local", reachable: true }],
+        agents: [],
+      });
+    },
     getActiveProfile: function () { return Promise.resolve({ profile: CONFIG.profile || null }); },
 
     // ── 连接配置(web 仅支持当前注入连接) ──
