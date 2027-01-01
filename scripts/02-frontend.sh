@@ -4,7 +4,7 @@
 #   B) desktop-src 构建 + 补自维护件 + 注入 web-shim → fnpack/app/desktop-app
 set -euo pipefail
 BASE=/vol1/1000/work/deepseek/fnos-apps/hermes
-UP="$BASE/upstream-build/hermes-agent-1.0.2"
+UP="$BASE/upstream-build/hermes-agent-1.1.2"
 TREE="$BASE/tree"
 NODE26=/vol1/1000/work/deepseek/fnos-apps/tools/node-26.12.1
 STAGE="$BASE/vy/pnpm-staging"

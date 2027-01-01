@@ -4,10 +4,10 @@
 # 那轮构建只灌旧路径 ⇒ 已发布的 0.23.0.1/0.23.1.1 里跑的是 0.22.5 核心。本脚本把 app/* 灌进 fnpack/app/*。
 set -euo pipefail
 BASE=/vol1/1000/work/deepseek/fnos-apps/hermes
-UP="$BASE/upstream-build/hermes-agent-1.0.2"
+UP="$BASE/upstream-build/hermes-agent-1.1.2"
 REPO="$BASE/pub/repo"
 TREE="$BASE/tree"
-VER=1.0.2.1
+VER=1.1.2.1
 [ -d "$UP" ] || { echo "上游未解包: $UP"; exit 1; }
 
 echo "== 1) 上游 → 仓 app/hermes-src（照 fork 裁剪清单；plugins/web 保留）"

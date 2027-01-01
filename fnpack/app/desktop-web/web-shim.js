@@ -406,6 +406,14 @@
       });
     },
     getActiveProfile: function () { return Promise.resolve({ profile: CONFIG.profile || null }); },
+    // ── 1.1.2 新增只读字段：必须显式给值，否则 Proxy 兜底返回真值函数 ──
+    // remoteOnlyBackend 被当布尔判断（会打开仅远程后端的启动/连接跟随逻辑）；
+    // localProfile 决定是否“本机启动”；remoteLaunch/localSkin 被读作对象。
+    remoteOnlyBackend: false,
+    localProfile: CONFIG.profile || null,
+    localSkin: null,
+    remoteLaunch: null,
+    launchId: "web-" + String(Date.now()),
 
     // ── 连接配置(web 仅支持当前注入连接) ──
     testConnectionConfig: function (cfg) {
@@ -683,6 +691,15 @@
       emit: function () { return Promise.resolve(); },
     },
     quickEntry: { get: function () { return Promise.resolve(null); }, onToggle: function () { return function () {}; } },
+    // 1.1.x 桌面端新增系统在线状态（锁屏/休眠/空闲）上报；网页版没有 Electron
+    // presence 桥，必须提供一个合法快照，否则 renderer 的 presence.get() 得到
+    // null 后在 status 快照归并里读 seq 抛 TypeError（1.1.2 实测）。
+    presence: {
+      get: function () {
+        return Promise.resolve({ system: false, idleSeconds: null, locked: false, suspended: false, seq: 0, sampledAt: Date.now() });
+      },
+      onChange: function () { return function () {}; },
+    },
     themeMarketplace: { list: function () { return Promise.resolve([]); }, install: function () { return Promise.resolve(); } },
     cloud: { login: function () { return Promise.resolve({ signedIn: false, error: "web: 未配置云端登录" }); }, logout: function () { return Promise.resolve({ signedIn: false }); }, signOut: function () { return Promise.resolve({ signedIn: false }); }, isSignedIn: function () { return Promise.resolve({ signedIn: false }); }, discover: function () { return Promise.resolve({ agents: [], org: null, needsOrgSelection: false }); }, agentSignIn: function () { return Promise.resolve(null); }, connect: function () { return Promise.resolve({ ok: false, error: "web: 不可用" }); } },
     capabilities: {},
@@ -978,4 +995,3 @@
       }
     }
   } catch (e) {}
-

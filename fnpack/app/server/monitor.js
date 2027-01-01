@@ -3853,6 +3853,10 @@ async function proxyDashboard(req) {
   try {
     const headers = new Headers(req.headers);
     headers.delete("host");
+    // 本机代理不协商压缩：Node fetch 会自动解压 upstream 响应，但仍保留
+    // content-encoding/content-length；若原样回传，浏览器会二次解压并报
+    // ERR_CONTENT_DECODING_FAILED（1.1.x dashboard 开始压缩 API 后必现）。
+    headers.set("accept-encoding", "identity");
     // 注入仪表盘会话令牌（与 HERMES_DASHBOARD_SESSION_TOKEN 同源），
     // 转发到仪表盘的所有 /api/* 请求均带此令牌，免去 401 鉴权。
     headers.set("X-Hermes-Session-Token", DASHBOARD_SESSION_TOKEN);
@@ -3873,6 +3877,9 @@ async function proxyDashboard(req) {
     const upstream = await fetch(target, init);
 
     const respHeaders = new Headers(upstream.headers);
+    // body 已被 Node fetch 解压，不能把原始压缩头再发给浏览器。
+    respHeaders.delete("content-encoding");
+    respHeaders.delete("content-length");
 
     // ── 3xx 重定向：改写 Location 头 ──
     if (upstream.status >= 300 && upstream.status < 400) {
@@ -4336,6 +4343,7 @@ async function proxyDashboard(req) {
           // 重试原请求
           const headers2 = new Headers(req.headers);
           headers2.delete("host");
+          headers2.set("accept-encoding", "identity");
           headers2.set("X-Hermes-Session-Token", DASHBOARD_SESSION_TOKEN);
           const init2 = { method: req.method, headers: headers2, signal: AbortSignal.timeout(10000) };
           if (req.method !== "GET" && req.method !== "HEAD" && req.body) {
@@ -4343,7 +4351,10 @@ async function proxyDashboard(req) {
             init2.duplex = "half";
           }
           const upstream2 = await fetch(target, init2);
-          return new Response(upstream2.body, { status: upstream2.status, headers: upstream2.headers });
+          const respHeaders2 = new Headers(upstream2.headers);
+          respHeaders2.delete("content-encoding");
+          respHeaders2.delete("content-length");
+          return new Response(upstream2.body, { status: upstream2.status, headers: respHeaders2 });
         } catch (e2) {
           log(`[proxyDashboard] 自动拉起 Dashboard 后重试失败：${e2?.message || e2}`);
         }
